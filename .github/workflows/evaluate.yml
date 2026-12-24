@@ -1,0 +1,55 @@
+# Asks a real open-weight model for the answers that CI replays. Run by hand:
+#   gh workflow run evaluate.yml
+# The runner has 4 CPUs and no GPU, so the cases are spread over many of them.
+name: Record the evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      model: {description: "GGUF repository on Hugging Face", default: unsloth/Qwen3.5-9B-GGUF}
+      file: {description: "File in it", default: Qwen3.5-9B-Q4_K_M.gguf}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # with pipefail, so that "| tee" does not hide a failure
+
+env:
+  MILLWRIGHT_SQLSERVER: Server=127.0.0.1;Encrypt=yes;TrustServerCertificate=yes
+  MILLWRIGHT_ADMIN_LOGIN: Uid=sa;Pwd=Millwright-demo-1
+  MILLWRIGHT_APP_PASSWORD: Millwright-app-1
+  MILLWRIGHT_AGENT_PASSWORD: Millwright-agent-1
+  MILLWRIGHT_POSTGRES: postgresql://postgres:millwright-demo@127.0.0.1/millwright
+  MILLWRIGHT_MODEL: local
+  MILLWRIGHT_MODEL_URL: http://127.0.0.1:8111/v1/
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [prompt, database]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: docker compose up -d --build --wait sqlserver postgres
+      - name: Start the model
+        env: {MODEL: "${{ inputs.model }}", FILE: "${{ inputs.file }}", GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mkdir -p /tmp/llm && cd /tmp/llm
+          gh release download b13705 -R ggml-org/llama.cpp -p 'llama-*-bin-ubuntu-x64.*' -O llama.archive
+          (tar -xf llama.archive || unzip -q llama.archive)
+          curl -sSfL --retry 5 -o model.gguf "https://huggingface.co/$MODEL/resolve/main/$FILE"
+          server=$(find . -name llama-server -type f | head -1); chmod +x "$server"
+          LD_LIBRARY_PATH=$(dirname "$server") nohup "$server" -m model.gguf --port 8111 -c 16384 --parallel 1 -t 4 --jinja > server.log 2>&1 &
+          for _ in $(seq 90); do curl -sf http://127.0.0.1:8111/health && exit 0; sleep 2; done
+          tail -50 server.log; exit 1
+      - run: uv run python -m evals.run --record --workers 1 --setup ${{ matrix.setup }} --shard ${{ matrix.shard }}/8
+      - if: always()
+        run: grep 'tokens per second' /tmp/llm/server.log | tail -4 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "recordings-${{ matrix.setup }}-${{ matrix.shard }}", path: evals/recordings}

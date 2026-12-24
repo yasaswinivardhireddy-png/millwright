@@ -1,0 +1,71 @@
+# SQL Server, PostgreSQL, the API with its console, and one agent worker.
+#   docker compose up --build        then open http://localhost:8000 and sign in as meera / millwright-demo
+#   docker compose exec worker python -m millwright break PUMP-01 seal_leak
+# The passwords here are for trying it out on your own machine. Set your own in .env for anything else.
+
+x-settings: &settings
+  MILLWRIGHT_SQLSERVER: Server=sqlserver;Encrypt=yes;TrustServerCertificate=yes
+  MILLWRIGHT_ADMIN_LOGIN: Uid=sa;Pwd=${SA_PASSWORD:-Millwright-demo-1}
+  MILLWRIGHT_APP_PASSWORD: ${APP_PASSWORD:-Millwright-app-1}
+  MILLWRIGHT_AGENT_PASSWORD: ${AGENT_PASSWORD:-Millwright-agent-1}
+  MILLWRIGHT_POSTGRES: postgresql://postgres:${POSTGRES_PASSWORD:-millwright-demo}@postgres/millwright
+  MILLWRIGHT_JWT_SECRET: ${JWT_SECRET:-only-for-the-demo-only-for-the-demo}
+  MILLWRIGHT_DEVICE_KEY: ${DEVICE_KEY:-only-for-the-demo}
+  MILLWRIGHT_MODEL: ${MODEL:-scripted}
+  MILLWRIGHT_MODEL_URL: ${MODEL_URL:-https://api.openai.com/v1/}
+  MILLWRIGHT_MODEL_KEY: ${MODEL_KEY:-}
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    restart: on-failure:5 # it sometimes crashes in its first seconds
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-Millwright-demo-1}
+      MSSQL_AGENT_ENABLED: "true"
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    ports: ["127.0.0.1:1433:1433"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"]
+      interval: 3s
+      retries: 40
+
+  postgres:
+    build: deploy/postgres
+    command: ["-c", "shared_preload_libraries=pg_cron", "-c", "cron.database_name=millwright", "-c", "timezone=UTC"]
+    environment:
+      POSTGRES_DB: millwright
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-millwright-demo}
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  setup:
+    build: .
+    image: millwright
+    environment: *settings
+    command: ["sh", "-c", "python -m millwright migrate --agent-jobs && python -m millwright demo"]
+    depends_on:
+      sqlserver: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+
+  api:
+    image: millwright
+    environment: *settings
+    command: ["python", "-m", "millwright", "api", "--host", "0.0.0.0"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 3s
+      retries: 20
+
+  worker:
+    image: millwright
+    environment: *settings
+    command: ["python", "-m", "millwright", "worker"]
+    depends_on:
+      setup: {condition: service_completed_successfully}

@@ -1,0 +1,103 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # with pipefail, so that "| tee" does not hide a failure
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env: # for the containers from docker-compose.yml, seen from the runner
+  MILLWRIGHT_SQLSERVER: Server=127.0.0.1;Encrypt=yes;TrustServerCertificate=yes
+  MILLWRIGHT_ADMIN_LOGIN: Uid=sa;Pwd=Millwright-demo-1
+  MILLWRIGHT_APP_PASSWORD: Millwright-app-1
+  MILLWRIGHT_AGENT_PASSWORD: Millwright-agent-1
+  MILLWRIGHT_POSTGRES: postgresql://postgres:millwright-demo@127.0.0.1/millwright
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: docker compose up -d --build --wait sqlserver postgres
+      - run: uv run pytest -q --durations=5
+
+  evaluation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: docker compose up -d --build --wait sqlserver postgres
+      - name: Random agent, with and without the rules
+        run: uv run python -m evals.monkey --calls 5000 | tee monkey.txt
+      - name: Recorded model, real databases
+        if: hashFiles('evals/recordings/**') != ''
+        run: |
+          uv run python -m evals.run --workers 3
+          git diff --exit-code evals/RESULTS.md
+      - if: always()
+        run: cat monkey.txt evals/RESULTS.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  tuning:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: docker compose up -d --build --wait sqlserver postgres
+      - run: uv run python -m bench.tuning | tee -a "$GITHUB_STEP_SUMMARY"
+
+  end-to-end:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+      - run: docker compose up -d --build --wait api worker
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: SQL Server Agent and pg_cron really run the jobs
+        run: uv run python scripts/check_jobs.py
+      - working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - if: failure()
+        run: docker compose logs --tail 80
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: screenshots, path: web/screenshots, if-no-files-found: ignore}
+
+  azure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep build --file azure/main.bicep --stdout > /dev/null
+      - run: docker compose up -d --build --wait api
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Run the timer functions in the Azure Functions host
+        run: scripts/check_functions.sh
