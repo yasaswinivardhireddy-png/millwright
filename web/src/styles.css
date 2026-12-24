@@ -1,0 +1,203 @@
+:root {
+  color-scheme: light dark;
+  --line: light-dark(#d5d9de, #3a4048);
+  --soft: light-dark(#f4f6f8, #1f2329);
+  --accent: light-dark(#0b57d0, #a8c7fa);
+  --on-accent: light-dark(#fff, #062e6f);
+  --warn: light-dark(#7a4100, #ffcf99);
+  --warn-soft: light-dark(#fff1e0, #3d2a14);
+  --good: light-dark(#0d652d, #8fdba8);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+header span {
+  margin-left: auto;
+}
+
+.console {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) 1fr;
+  gap: 1.5rem;
+  max-width: 76rem;
+  padding: 1.5rem;
+}
+
+@media (max-width: 48rem) {
+  .console {
+    grid-template-columns: 1fr;
+  }
+}
+
+nav ul,
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.5rem 0.9rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+nav button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.5rem;
+  width: 100%;
+  text-align: left;
+}
+
+nav button > :last-child {
+  grid-column: 1 / -1;
+}
+
+nav button[aria-current='true'] {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+
+.chip {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.1rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--soft);
+  white-space: nowrap;
+}
+
+.chip.waiting,
+.chip.proposed,
+.chip.failed {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.chip.done,
+.chip.approved {
+  color: var(--good);
+}
+
+.order {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 1rem 0;
+}
+
+dt {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+form label {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 16rem;
+}
+
+.steps li {
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--line);
+  background: var(--soft);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.steps .refused {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+[role='alert'] {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.sign-in {
+  max-width: 22rem;
+  margin: 15vh auto;
+  padding: 1rem;
+}
+
+.sign-in form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sign-in label {
+  flex: none;
+}
