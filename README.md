@@ -90,12 +90,12 @@ thrown away by the day.
 
 ### Tuning
 
-Measured on a GitHub runner with 4 CPUs ([bench/tuning.py](bench/tuning.py)):
+Measured in two CI runs on different 4-CPU machines ([bench/tuning.py](bench/tuning.py)):
 
 | | Before | After | What changed |
 |---|---:|---:|---|
-| SQL Server: a machine's history out of 1,000,000 orders, the first thing the agent reads | 135.8 ms | 5.7 ms | An index in the order the procedure reads |
-| PostgreSQL: removing one of two days, 10,000,000 readings in all | 6.7 s | 0.11 s | Daily partitions: drop one instead of deleting its rows |
+| SQL Server: a machine's history out of 1,000,000 orders, the first thing the agent reads | 78 to 136 ms | 3.6 to 5.7 ms | An index in the order the procedure reads |
+| PostgreSQL: removing one of two days, 10,000,000 readings in all | 5.2 to 6.7 s | 0.07 to 0.11 s | Daily partitions: drop one instead of deleting its rows |
 
 ## What testing found
 
