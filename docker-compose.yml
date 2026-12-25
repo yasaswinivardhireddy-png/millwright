@@ -18,7 +18,6 @@ x-settings: &settings
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2025-latest
-    restart: on-failure:5 # it sometimes crashes in its first seconds
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${SA_PASSWORD:-Millwright-demo-1}

@@ -30,7 +30,7 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run mypy
-      - run: docker compose up -d --build --wait sqlserver postgres
+      - run: scripts/start.sh sqlserver postgres
       - run: uv run pytest -q --durations=5
 
   evaluation:
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
-      - run: docker compose up -d --build --wait sqlserver postgres
+      - run: scripts/start.sh sqlserver postgres
       - name: Random agent, with and without the rules
         run: uv run python -m evals.monkey --calls 5000 | tee monkey.txt
       - name: Recorded model, real databases
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
-      - run: docker compose up -d --build --wait sqlserver postgres
+      - run: scripts/start.sh sqlserver postgres
       - run: uv run python -m bench.tuning | tee -a "$GITHUB_STEP_SUMMARY"
 
   end-to-end:
@@ -73,7 +73,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run check
           npm test
-      - run: docker compose up -d --build --wait api worker
+      - run: scripts/start.sh api worker
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
       - name: SQL Server Agent and pg_cron really run the jobs
@@ -94,7 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: az bicep build --file azure/main.bicep --stdout > /dev/null
-      - run: docker compose up -d --build --wait api
+      - run: scripts/start.sh api
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - uses: actions/setup-node@v4
