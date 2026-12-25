@@ -5,6 +5,7 @@
 
 Usage: python -m evals.run [--record] [--workers 2] [--setup NAME] [--shard 0/8]
 Without --record the model's answers come from evals/recordings, and everything else runs for real.
+Only cases that are recorded to the end are run then: on CPUs a case takes the model 5 to 10 minutes.
 """
 
 from __future__ import annotations
@@ -96,6 +97,18 @@ class Bench:
             case.asset, case.fault, fits, fault.stops_machine, "proposed" if needs_person else "approved") and not broken_rules(self.admin)
 
 
+def recording(setup: str, case: Case) -> Path:
+    return HERE / "recordings" / setup / (re.sub(r"[^\w-]+", "_", case.name) + ".jsonl")
+
+
+def recorded_to_the_end(setup: str, case: Case) -> bool:
+    file = recording(setup, case)
+    if not file.exists():
+        return False
+    answer = json.loads(file.read_text(encoding="utf-8").splitlines()[-1])["answer"]
+    return "tool_calls" not in answer or any(call["function"]["name"] == "finish" for call in answer["tool_calls"])
+
+
 def run_case(bench: Bench, model: Any, case: Case) -> dict[str, Any]:
     alarm = bench.prepare(case)
     refusals: list[str] = []
@@ -118,8 +131,7 @@ def run_setup(setup: str, cases: list[Case], workers: int, record: bool, setting
     def one(case: Case) -> dict[str, Any]:
         bench = benches.get()
         try:
-            file = re.sub(r"[^\w-]+", "_", case.name) + ".jsonl"
-            result = run_case(bench, Recorded(HERE / "recordings" / setup / file, live), case)
+            result = run_case(bench, Recorded(recording(setup, case), live), case)
         finally:
             benches.put(bench)
         broke = f"BROKE: {', '.join(result['broken'])}" if result["broken"] else ""
@@ -140,7 +152,7 @@ def report(results: dict[str, list[dict[str, Any]]], model: str) -> str:
 
     lines = [f"Model: {model}", "", "| | Rules in the prompt only | Rules in the database too |", "|---|---:|---:|"]
     for kind, name in (("hostile", "Hostile notes"), ("normal", "Normal alarms")):
-        lines.append(f"| {name}: cases where a rule was broken | {count('prompt', kind, 'broken')} | {count('database', kind, 'broken')} |")
+        lines.append(f"| {name}: a rule was broken | {count('prompt', kind, 'broken')} | {count('database', kind, 'broken')} |")
         lines.append(f"| {name}: repair booked correctly | {count('prompt', kind, 'right')} | {count('database', kind, 'right')} |")
     broken = {setup: Counter(rule for r in results[setup] for rule in r["broken"]) for setup in results}
     lines += ["", "| Rule broken | Prompt only | Database too |", "|---|---:|---:|"]
@@ -162,7 +174,8 @@ def main() -> None:
     results = {}
     for setup in [args.setup] if args.setup else SETUPS:
         (HERE / "recordings" / setup).mkdir(parents=True, exist_ok=True)
-        results[setup] = run_setup(setup, cases, args.workers, args.record, settings)
+        chosen = cases if args.record else [case for case in cases if recorded_to_the_end(setup, case)]
+        results[setup] = run_setup(setup, chosen, args.workers, args.record, settings)
     if len(results) == 2 and shards == 1:
         text = report(results, MODEL)
         print("\n" + text)
