@@ -10,7 +10,7 @@ repair: work order, parts and technician. Small, safe repairs it books alone. Fo
 
 An agent like this reads text that other people wrote, such as a technician's notes on an old order. So it can be wrong,
 and it can be tricked. Rules in its prompt are requests. Millwright puts them where they cannot be argued with: the
-agent can only call stored procedures, and constraints and triggers in SQL Server refuse whatever breaks a rule.
+agent can only act through stored procedures, and constraints and triggers in SQL Server refuse whatever breaks a rule.
 
 ![The console: an order that waits for a person, and what the agent did, with the step the database refused](docs/approval.png)
 
@@ -87,6 +87,8 @@ Measured on a GitHub runner with 4 CPUs ([bench/tuning.py](bench/tuning.py)):
   exactly 6 orders get through.
 - **A rule that failed open.** With no row in the policy table, the approval rule silently stopped applying. Now a missing limit
   counts as 0.
+- **A rule that looked too often.** Any edit of an old order checked its approval again. A limit lowered later would have held up work that was
+  already approved. The evaluation ran into it while preparing its own cases.
 - **Rewriting who approved.** A second person could replace the first approver. The random agent brought that to light.
 - **A lost order.** After a crash the agent did not book twice, but it no longer knew which order was its own. Requests now carry an
   id.

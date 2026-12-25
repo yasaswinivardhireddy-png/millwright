@@ -71,6 +71,16 @@ def test_approver_needs_the_authority(app: SqlServer, agent: SqlServer) -> None:
         approve(app, big, "meera")
 
 
+def test_a_limit_lowered_later_does_not_hold_up_approved_work(agent: SqlServer, app: SqlServer, admin: SqlServer) -> None:
+    order = open_order(agent, "PUMP-02", "winding_fault", {"WND-PU": 1}, stops=True)
+    approve(app, order, "meera")
+    admin.query("UPDATE maint.Person SET ApprovalLimit = 100 WHERE Login = 'meera'")
+    assert set_status(app, order, "started", "sam")["status"] == "started"
+    with pytest.raises(Refused, match="needs approval by a person with a higher limit"):
+        admin.query("INSERT maint.WorkOrderPart SELECT ?, PartId, 1 FROM maint.Part WHERE Sku = 'BRG-PU'", order)
+    admin.query("UPDATE maint.WorkOrder SET Notes = N'Corrected' WHERE Status = 'done'")  # imported, approved by nobody we know
+
+
 def test_nobody_approves_their_own_request(app: SqlServer) -> None:
     order = open_order(app, "PUMP-01", person="vikram")
     with pytest.raises(Refused, match="has to be approved by someone other than vikram"):

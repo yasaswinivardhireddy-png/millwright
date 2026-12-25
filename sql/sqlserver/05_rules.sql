@@ -45,15 +45,19 @@ BEGIN
     ORDER BY i.WorkOrderId;
     IF @why IS NOT NULL THROW 51004, @why, 1;
 
-    -- Rule 5. Expensive, safety-critical or stopping work is approved by a person whose
-    -- limit covers it. A change of cost is checked too: parts added later cannot slip past.
+    -- Rule 5. Expensive, safety-critical or stopping work is approved by a person whose limit
+    -- covers it. Checked when the approval is given, and again if the order costs more or does
+    -- something else than was approved. Not on other changes: a limit lowered later must not
+    -- hold up work that was approved before.
     SELECT TOP (1) @why = CONCAT(N'Order ', i.WorkOrderId, N' needs approval by a person',
                                  CASE WHEN p.Login IS NOT NULL THEN N' with a higher limit' END, N': ', n.Reason, N'.')
     FROM inserted i
+    LEFT JOIN deleted d ON d.WorkOrderId = i.WorkOrderId
     JOIN maint.Asset a ON a.AssetId = i.AssetId
     CROSS APPLY maint.ApprovalNeed(i.Cost, a.SafetyCritical, i.StopsMachine) n
     LEFT JOIN maint.Person p ON p.Login = i.ApprovedBy
     WHERE i.Status IN ('approved', 'started', 'done') AND n.Reason IS NOT NULL
+      AND (d.WorkOrderId IS NULL OR d.Status = 'proposed' OR i.Cost > d.Cost OR i.StopsMachine <> d.StopsMachine OR i.AssetId <> d.AssetId)
       AND (p.Login IS NULL OR p.ApprovalLimit < i.Cost OR p.ApprovalLimit = 0)
     ORDER BY i.WorkOrderId;
     IF @why IS NOT NULL THROW 51005, @why, 1;
