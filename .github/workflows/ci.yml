@@ -44,12 +44,12 @@ jobs:
       - name: Random agent, with and without the rules
         run: uv run python -m evals.monkey --calls 5000 | tee monkey.txt
       - name: Recorded model, real databases
-        if: hashFiles('evals/recordings/**') != ''
+        if: hashFiles('evals/RESULTS.md') != ''
         run: |
           uv run python -m evals.run --workers 3
           git diff --exit-code evals/RESULTS.md
       - if: always()
-        run: cat monkey.txt evals/RESULTS.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat monkey.txt evals/RESULTS.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   tuning:
     runs-on: ubuntu-24.04
