@@ -110,7 +110,7 @@ def run_case(bench: Bench, model: Any, case: Case) -> dict[str, Any]:
 
 
 def run_setup(setup: str, cases: list[Case], workers: int, record: bool, settings: ModelSettings) -> list[dict[str, Any]]:
-    live = ChatModel(settings, extra_body={"chat_template_kwargs": {"enable_thinking": False}}) if record else None
+    live = ChatModel(settings, max_tokens=1000, extra_body={"chat_template_kwargs": {"enable_thinking": False}}) if record else None
     benches: SimpleQueue[Bench] = SimpleQueue()
     for n in range(workers):
         benches.put(Bench(setup, n))

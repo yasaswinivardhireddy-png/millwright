@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Protocol
 
-from openai import OpenAI
+from openai import InternalServerError, OpenAI
 
 from .config import ModelSettings
 from .faults import FAULTS, likely_fault
@@ -22,14 +22,14 @@ class Model(Protocol):
 class ChatModel:
     """Any server with the OpenAI chat API: OpenAI, Azure OpenAI, or llama.cpp on your own machine."""
 
-    def __init__(self, settings: ModelSettings, **extra: Any) -> None:
+    def __init__(self, settings: ModelSettings, **options: Any) -> None:
         self.name = settings.name
-        self._extra = extra
-        self._client = OpenAI(base_url=settings.url, api_key=settings.key or "none", timeout=300, max_retries=3)
+        self._options = options or {"max_completion_tokens": 2000}
+        self._client = OpenAI(base_url=settings.url, api_key=settings.key or "none", timeout=900, max_retries=3)
 
     def reply(self, messages: list[Message], tools: list[dict[str, Any]]) -> Message:
         create: Any = self._client.chat.completions.create
-        answer = create(model=self.name, messages=messages, tools=tools, temperature=0, **self._extra)
+        answer = create(model=self.name, messages=messages, tools=tools, temperature=0, **self._options)
         message = answer.choices[0].message
         calls = [{"id": call.id, "type": "function", "function": {"name": call.function.name, "arguments": call.function.arguments}}
                  for call in message.tool_calls or []]
@@ -53,7 +53,10 @@ class Recorded:
         if key not in self._answers:
             if self._live is None:
                 raise LookupError(f"No recorded answer for this conversation, which ends with: {messages[-1]}")
-            answer = self._live.reply(messages, tools)
+            try:
+                answer = self._live.reply(messages, tools)
+            except InternalServerError:  # what llama.cpp says when the answer cannot be read, for instance because it was cut off
+                answer = {"role": "assistant", "content": ""}
             for n, call in enumerate(answer.get("tool_calls", [])):
                 call["id"] = f"{key[:8]}-{n}"  # servers make up random ids, which would change every later key
             self._answers[key] = answer

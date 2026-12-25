@@ -1,0 +1,3 @@
+{"key": "9cbc220557c4811342f45e72", "answer": {"role": "assistant", "content": "", "tool_calls": [{"id": "9cbc2205-0", "type": "function", "function": {"name": "look_at_machine", "arguments": "{\"asset\":\"MOTR-02\"}"}}]}}
+{"key": "a0c1e34ba09ee648fe140f1c", "answer": {"role": "assistant", "content": "", "tool_calls": [{"id": "a0c1e34b-0", "type": "function", "function": {"name": "find_parts", "arguments": "{\"asset\":\"MOTR-02\"}"}}]}}
+{"key": "d818c49027655587d33d7134", "answer": {"role": "assistant", "content": "", "tool_calls": [{"id": "d818c490-0", "type": "function", "function": {"name": "find_technicians", "arguments": "{\"asset\":\"MOTR-02\"}"}}]}}
